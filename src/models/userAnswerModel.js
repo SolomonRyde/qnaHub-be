@@ -21,7 +21,7 @@ const userAnswerModel = {
       ({ attempt_id, question_id, selected_answer, is_correct }) => [
         attempt_id,
         question_id,
-        selected_answer,
+        selected_answer || null,
         is_correct ? 1 : 0,
       ],
     );

@@ -476,3 +476,287 @@ exports.sendContactMessage = async ({
     throw new Error(`Failed to send contact message: ${error.message}`);
   }
 };
+
+/**
+ * Send payment success confirmation email
+ * @param {string} email - User email
+ * @param {number} amount - Payment amount
+ * @param {string} planName - Plan name
+ * @param {string} orderNumber - Order reference number
+ */
+exports.sendPaymentSuccessEmail = async (email, amount, planName, orderNumber) => {
+  try {
+    const dashboardUrl = `${process.env.FRONTEND_PROD_URL || process.env.FRONTEND_LOCAL_URL}/user-dashboard`;
+    const safeEmail = escapeHtml(email);
+    const safeAmount = escapeHtml(amount);
+    const safePlanName = escapeHtml(planName);
+    const safeOrderNumber = escapeHtml(orderNumber);
+
+    const paymentSuccessTemplate = `
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Payment Successful - QnaHub</title>
+</head>
+<body style="margin: 0; padding: 0; background-color: ${BG_OUTER}; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;">
+
+  <div style="display: none; max-height: 0; overflow: hidden; opacity: 0; mso-hide: all;">
+    Payment successful! Your ${safePlanName} subscription is now active. Order #${safeOrderNumber}.
+  </div>
+
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: ${BG_OUTER}; padding: 40px 0;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" style="max-width: 520px;" cellpadding="0" cellspacing="0">
+
+          <tr>
+            <td style="background: #ffffff; border-radius: 12px; padding: 40px 40px 32px;">
+
+              ${getHeaderHTML()}
+
+              <h1 style="margin: 0 0 20px; font-size: 22px; line-height: 1.4; font-weight: 600; color: ${TEXT_DARK}; font-family: Arial, Helvetica, sans-serif;">
+                ✅ Payment Successful!
+              </h1>
+
+              <p style="margin: 0 0 28px; font-size: 15px; line-height: 1.7; color: ${TEXT_BODY}; font-family: Arial, Helvetica, sans-serif;">
+                Thank you for your payment. Your subscription has been activated successfully.
+              </p>
+
+              <!-- Order Details Box -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: #EEF8F0; border-radius: 8px; margin-bottom: 28px;">
+                <tr>
+                  <td style="padding: 24px 20px;">
+                    <p style="margin: 0 0 12px; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: ${TEXT_MUTED}; font-weight: 600; font-family: Arial, Helvetica, sans-serif;">
+                      Order Summary
+                    </p>
+
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse: separate; border-spacing: 0 8px;">
+                      <tr>
+                        <td style="font-size: 13px; color: ${TEXT_MUTED}; font-family: Arial, Helvetica, sans-serif;">Order Number</td>
+                        <td align="right" style="font-size: 14px; color: ${TEXT_DARK}; font-weight: 600; font-family: Arial, Helvetica, sans-serif;">${safeOrderNumber}</td>
+                      </tr>
+                      <tr>
+                        <td style="font-size: 13px; color: ${TEXT_MUTED}; font-family: Arial, Helvetica, sans-serif;">Plan</td>
+                        <td align="right" style="font-size: 14px; color: ${TEXT_DARK}; font-weight: 600; font-family: Arial, Helvetica, sans-serif;">${safePlanName}</td>
+                      </tr>
+                      <tr>
+                        <td style="font-size: 13px; color: ${TEXT_MUTED}; font-family: Arial, Helvetica, sans-serif;">Amount Paid</td>
+                        <td align="right" style="font-size: 18px; color: ${BRAND_GREEN}; font-weight: 700; font-family: Arial, Helvetica, sans-serif;">₹${safeAmount}</td>
+                      </tr>
+                      <tr>
+                        <td style="font-size: 13px; color: ${TEXT_MUTED}; font-family: Arial, Helvetica, sans-serif;">Billing Cycle</td>
+                        <td align="right" style="font-size: 14px; color: ${TEXT_DARK}; font-weight: 600; font-family: Arial, Helvetica, sans-serif;">Monthly</td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- Dashboard CTA Button -->
+              <table role="presentation" cellpadding="0" cellspacing="0" style="margin-bottom: 28px; width: 100%;">
+                <tr>
+                  <td align="center" style="border-radius: 8px; background: ${BRAND_GREEN};">
+                    <a href="${dashboardUrl}" target="_blank" style="display: inline-block; padding: 14px 28px; font-size: 15px; font-weight: 600; color: #ffffff; text-decoration: none; border-radius: 8px; font-family: Arial, Helvetica, sans-serif;">
+                      Go to Dashboard &rarr;
+                    </a>
+                  </td>
+                </tr>
+              </table>
+
+              <p style="margin: 0 0 24px; font-size: 13px; line-height: 1.7; color: ${TEXT_MUTED}; font-family: Arial, Helvetica, sans-serif;">
+                Your subscription is now active and you have full access to all features. You can view your payment history and manage your subscription from your dashboard.
+              </p>
+
+              ${getSignOffHTML()}
+
+            </td>
+          </tr>
+
+          <tr>
+            <td align="center" style="padding: 24px 12px 0; font-size: 11px; line-height: 1.7; color: ${TEXT_LIGHT}; font-family: Arial, Helvetica, sans-serif;">
+              <p style="margin: 0 0 4px;">QnaHub • Chennai, Tamil Nadu, India</p>
+              <p style="margin: 0;">© 2026 QnaHub by Ryde Consulting. All rights reserved.</p>
+            </td>
+          </tr>
+
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
+`;
+
+    const mailOptions = {
+      from: `"${process.env.SMTP_FROM_NAME}" <${process.env.SMTP_USER}>`,
+      to: email,
+      subject: `✅ Payment Successful - Order #${orderNumber} | QnaHub`,
+      html: paymentSuccessTemplate,
+      text: `Payment Successful!\n\nThank you for your payment. Your subscription has been activated successfully.\n\nOrder Summary:\nOrder Number: ${orderNumber}\nPlan: ${planName}\nAmount Paid: ₹${amount}\nBilling Cycle: Monthly\n\nYour subscription is now active. Visit your dashboard: ${dashboardUrl}\n\nBest regards,\nThe Ryde Foundation & Ryde Consulting Team\n\nIf you have any issues, please contact us at admin@rydecs.com`,
+      messageId: `<${Date.now()}@rydefoundation.in>`,
+      date: new Date(),
+    };
+
+    const info = await transporter.sendMail(mailOptions);
+    console.log(`✅ Payment success email sent to ${email}`);
+    return info;
+  } catch (error) {
+    console.error("❌ Payment success email error:", error.message);
+    // Don't throw - email failure shouldn't break payment flow
+  }
+};
+
+/**
+ * Send plan upgrade confirmation email
+ * @param {string} email - User email
+ * @param {string} oldPlanName - Previous plan name
+ * @param {string} newPlanName - New upgraded plan name
+ * @param {number} amountCharged - Amount charged for upgrade
+ * @param {string} newExpiry - New expiry date (ISO string or formatted date)
+ */
+exports.sendUpgradeEmail = async (email, oldPlanName, newPlanName, amountCharged, newExpiry) => {
+  try {
+    const dashboardUrl = `${process.env.FRONTEND_PROD_URL || process.env.FRONTEND_LOCAL_URL}/user-dashboard`;
+    const safeEmail = escapeHtml(email);
+    const safeOldPlanName = escapeHtml(oldPlanName);
+    const safeNewPlanName = escapeHtml(newPlanName);
+    const safeAmountCharged = escapeHtml(amountCharged);
+
+    // Format expiry date nicely
+    const expiryDate = new Date(newExpiry);
+    const formattedExpiry = expiryDate.toLocaleDateString('en-IN', {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric'
+    });
+    const safeFormattedExpiry = escapeHtml(formattedExpiry);
+
+    const upgradeTemplate = `
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Plan Upgraded - QnaHub</title>
+</head>
+<body style="margin: 0; padding: 0; background-color: ${BG_OUTER}; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;">
+
+  <div style="display: none; max-height: 0; overflow: hidden; opacity: 0; mso-hide: all;">
+    Plan upgraded! You've upgraded from ${safeOldPlanName} to ${safeNewPlanName}. Your quota has been reset.
+  </div>
+
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: ${BG_OUTER}; padding: 40px 0;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" style="max-width: 520px;" cellpadding="0" cellspacing="0">
+
+          <tr>
+            <td style="background: #ffffff; border-radius: 12px; padding: 40px 40px 32px;">
+
+              ${getHeaderHTML()}
+
+              <h1 style="margin: 0 0 20px; font-size: 22px; line-height: 1.4; font-weight: 600; color: ${TEXT_DARK}; font-family: Arial, Helvetica, sans-serif;">
+                🎉 Plan Upgraded Successfully!
+              </h1>
+
+              <p style="margin: 0 0 28px; font-size: 15px; line-height: 1.7; color: ${TEXT_BODY}; font-family: Arial, Helvetica, sans-serif;">
+                Congratulations! Your subscription has been upgraded. You now have access to enhanced features and increased limits.
+              </p>
+
+              <!-- Upgrade Details Box -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: #EEF8F0; border-radius: 8px; margin-bottom: 28px;">
+                <tr>
+                  <td style="padding: 24px 20px;">
+                    <p style="margin: 0 0 12px; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: ${TEXT_MUTED}; font-weight: 600; font-family: Arial, Helvetica, sans-serif;">
+                      Upgrade Summary
+                    </p>
+
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse: separate; border-spacing: 0 8px;">
+                      <tr>
+                        <td style="font-size: 13px; color: ${TEXT_MUTED}; font-family: Arial, Helvetica, sans-serif;">Previous Plan</td>
+                        <td align="right" style="font-size: 14px; color: ${TEXT_DARK}; font-family: Arial, Helvetica, sans-serif;">${safeOldPlanName}</td>
+                      </tr>
+                      <tr>
+                        <td style="font-size: 13px; color: ${TEXT_MUTED}; font-family: Arial, Helvetica, sans-serif;">New Plan</td>
+                        <td align="right" style="font-size: 14px; color: ${BRAND_GREEN}; font-weight: 700; font-family: Arial, Helvetica, sans-serif;">${safeNewPlanName}</td>
+                      </tr>
+                      <tr>
+                        <td style="font-size: 13px; color: ${TEXT_MUTED}; font-family: Arial, Helvetica, sans-serif;">Amount Charged</td>
+                        <td align="right" style="font-size: 18px; color: ${TEXT_DARK}; font-weight: 700; font-family: Arial, Helvetica, sans-serif;">₹${safeAmountCharged}</td>
+                      </tr>
+                      <tr>
+                        <td style="font-size: 13px; color: ${TEXT_MUTED}; font-family: Arial, Helvetica, sans-serif;">Next Billing Date</td>
+                        <td align="right" style="font-size: 14px; color: ${TEXT_DARK}; font-weight: 600; font-family: Arial, Helvetica, sans-serif;">${safeFormattedExpiry}</td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- Quota Reset Notice -->
+              <table role="presentation" cellpadding="0" cellspacing="0" style="border-left: 3px solid ${BRAND_GREEN}; padding-left: 15px; margin-bottom: 28px;">
+                <tr>
+                  <td>
+                    <p style="margin: 0; font-size: 14px; line-height: 1.6; color: ${TEXT_BODY}; font-family: Arial, Helvetica, sans-serif;">
+                      <strong>✨ Your quota has been reset!</strong><br>
+                      You can now enjoy the full benefits of your ${safeNewPlanName} subscription with refreshed limits.
+                    </p>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- Dashboard CTA Button -->
+              <table role="presentation" cellpadding="0" cellspacing="0" style="margin-bottom: 28px; width: 100%;">
+                <tr>
+                  <td align="center" style="border-radius: 8px; background: ${BRAND_GREEN};">
+                    <a href="${dashboardUrl}" target="_blank" style="display: inline-block; padding: 14px 28px; font-size: 15px; font-weight: 600; color: #ffffff; text-decoration: none; border-radius: 8px; font-family: Arial, Helvetica, sans-serif;">
+                      View Dashboard &rarr;
+                    </a>
+                  </td>
+                </tr>
+              </table>
+
+              <p style="margin: 0 0 24px; font-size: 13px; line-height: 1.7; color: ${TEXT_MUTED}; font-family: Arial, Helvetica, sans-serif;">
+                Your upgraded plan is active immediately. Visit your dashboard to explore your new features and manage your subscription.
+              </p>
+
+              ${getSignOffHTML()}
+
+            </td>
+          </tr>
+
+          <tr>
+            <td align="center" style="padding: 24px 12px 0; font-size: 11px; line-height: 1.7; color: ${TEXT_LIGHT}; font-family: Arial, Helvetica, sans-serif;">
+              <p style="margin: 0 0 4px;">QnaHub • Chennai, Tamil Nadu, India</p>
+              <p style="margin: 0;">© 2026 QnaHub by Ryde Consulting. All rights reserved.</p>
+            </td>
+          </tr>
+
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
+`;
+
+    const mailOptions = {
+      from: `"${process.env.SMTP_FROM_NAME}" <${process.env.SMTP_USER}>`,
+      to: email,
+      subject: `Plan Upgraded | QnaHub`,
+      html: upgradeTemplate,
+      text: `Plan Upgraded Successfully!\n\nCongratulations! Your subscription has been upgraded.\n\nUpgrade Summary:\nPrevious Plan: ${oldPlanName}\nNew Plan: ${newPlanName}\nAmount Charged: ₹${amountCharged}\nNext Billing Date: ${formattedExpiry}\n\nYour quota has been reset! You can now enjoy the full benefits of your ${newPlanName} subscription with refreshed limits.\n\nVisit your dashboard: ${dashboardUrl}\n\nBest regards,\nThe Ryde Foundation & Ryde Consulting Team\n\nIf you have any issues, please contact us at admin@rydecs.com`,
+      messageId: `<${Date.now()}@rydefoundation.in>`,
+      date: new Date(),
+    };
+
+    const info = await transporter.sendMail(mailOptions);
+    console.log(`✅ Upgrade email sent to ${email}`);
+    return info;
+  } catch (error) {
+    console.error("❌ Upgrade email error:", error.message);
+    // Don't throw - email failure shouldn't break upgrade flow
+  }
+};

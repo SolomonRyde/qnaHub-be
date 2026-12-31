@@ -10,8 +10,8 @@ const examModel = {
       INSERT INTO exams 
       (exam_title, slug, total_marks, duration_minutes, no_of_questions, 
        exam_code, description, cover_image_path, industry_id, category_id, 
-       sub_category_id, points_per_question, difficulty, status, is_featured, topics_covered)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       sub_category_id, points_per_question, difficulty, status, is_featured, topics_covered, min_tier_level)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `;
     const values = [
       examData.exam_title,
@@ -30,6 +30,7 @@ const examModel = {
       examData.status || "draft",
       examData.is_featured || 0,
       topicsCoveredValue,
+      examData.min_tier_level ?? 0,
     ];
 
     const [result] = await db.execute(query, values);
@@ -49,7 +50,7 @@ const examModel = {
           no_of_questions = ?, exam_code = ?, description = ?, 
           cover_image_path = ?, industry_id = ?, category_id = ?,
           sub_category_id = ?, points_per_question = ?, difficulty = ?,
-          status = ?, is_featured = ?, topics_covered = ?, updated_at = CURRENT_TIMESTAMP
+          status = ?, is_featured = ?, topics_covered = ?, min_tier_level = ?, updated_at = CURRENT_TIMESTAMP
       WHERE id = ?
     `;
     const values = [
@@ -69,6 +70,7 @@ const examModel = {
       examData.status,
       examData.is_featured,
       topicsCoveredValue,
+      examData.min_tier_level ?? 0,
       id,
     ];
 
@@ -89,7 +91,7 @@ const examModel = {
       e.no_of_questions, e.exam_code, e.description, e.cover_image_path,
       e.industry_id, e.category_id, e.sub_category_id,
       e.points_per_question, e.difficulty, e.status, e.is_featured,
-      e.topics_covered, e.created_at, e.updated_at,
+      e.topics_covered, e.created_at, e.updated_at, e.min_tier_level,
       i.industry_name,
       c.category_name,
       s.sub_category_name
@@ -129,7 +131,7 @@ const examModel = {
       e.no_of_questions, e.exam_code, e.description, e.cover_image_path,
       e.industry_id, e.category_id, e.sub_category_id,
       e.points_per_question, e.difficulty, e.status, e.is_featured,
-      e.topics_covered, e.created_at, e.updated_at,
+      e.topics_covered, e.created_at, e.updated_at, e.min_tier_level,
       i.industry_name,
       c.category_name,
       s.sub_category_name
@@ -174,7 +176,7 @@ const examModel = {
       SELECT 
         e.id, e.exam_title, e.slug, e.exam_code, e.total_marks, e.duration_minutes,
         e.no_of_questions, e.points_per_question, e.description, e.cover_image_path,
-        e.difficulty, e.status, e.is_featured, e.topics_covered,
+        e.difficulty, e.status, e.is_featured, e.topics_covered, e.min_tier_level,
         e.industry_id, e.category_id, e.sub_category_id,
         i.industry_name,
         c.category_name,
@@ -314,7 +316,7 @@ const examModel = {
       SELECT 
         e.id, e.exam_title, e.slug, e.exam_code, e.total_marks, e.duration_minutes,
         e.no_of_questions, e.points_per_question, e.description, e.cover_image_path,
-        e.difficulty, e.status, e.is_featured, e.topics_covered,
+        e.difficulty, e.status, e.is_featured, e.topics_covered, e.min_tier_level,
         e.industry_id, e.category_id, e.sub_category_id,
         i.industry_name,
         c.category_name,
@@ -461,7 +463,7 @@ const examModel = {
 
   getExamAnalytics: async (industryId = null) => {
     let query = `
-      SELECT 
+      SELECT
         COUNT(*) as total_exams,
         SUM(CASE WHEN status = 'published' THEN 1 ELSE 0 END) as published_count,
         SUM(CASE WHEN status = 'draft' THEN 1 ELSE 0 END) as draft_count,
@@ -481,6 +483,125 @@ const examModel = {
 
     const [rows] = await db.execute(query, values);
     return rows[0];
+  },
+
+  /**
+   * Get published exams filtered by user's tier level
+   * Used for exam listing pages with tier-based access control
+   */
+  getPublishedExamsByTier: async (userTierLevel, filters = {}) => {
+    const {
+      page = 1,
+      limit = 12,
+      search = "",
+      industry = null,
+      category = null,
+      subcategory = null,
+      difficulty = null,
+      sort = "latest",
+    } = filters;
+
+    const offset = (page - 1) * limit;
+
+    let query = `
+      SELECT
+        e.id, e.exam_title, e.slug, e.exam_code, e.total_marks, e.duration_minutes,
+        e.no_of_questions, e.points_per_question, e.description, e.cover_image_path,
+        e.difficulty, e.status, e.is_featured, e.topics_covered, e.min_tier_level,
+        e.industry_id, e.category_id, e.sub_category_id,
+        i.industry_name,
+        c.category_name,
+        s.sub_category_name
+      FROM exams e
+      LEFT JOIN industries i ON i.id = e.industry_id
+      LEFT JOIN categories c ON c.id = e.category_id
+      LEFT JOIN subcategories s ON s.id = e.sub_category_id
+      WHERE e.status = 'published' AND e.min_tier_level <= ?
+    `;
+
+    const values = [userTierLevel];
+
+    if (industry) {
+      query += " AND e.industry_id = ?";
+      values.push(industry);
+    }
+    if (category) {
+      query += " AND e.category_id = ?";
+      values.push(category);
+    }
+    if (subcategory) {
+      query += " AND e.sub_category_id = ?";
+      values.push(subcategory);
+    }
+    if (difficulty) {
+      query += " AND e.difficulty = ?";
+      values.push(difficulty);
+    }
+    if (search) {
+      query += " AND (e.exam_title LIKE ? OR e.description LIKE ?)";
+      const searchTerm = `%${search}%`;
+      values.push(searchTerm, searchTerm);
+    }
+
+    switch (sort) {
+      case "latest":
+        query += " ORDER BY e.created_at DESC";
+        break;
+      case "oldest":
+        query += " ORDER BY e.created_at ASC";
+        break;
+      case "difficulty":
+        query +=
+          ' ORDER BY FIELD(e.difficulty, "easy", "intermediate", "hard")';
+        break;
+      default:
+        query += " ORDER BY e.created_at DESC";
+    }
+
+    query += " LIMIT ? OFFSET ?";
+    values.push(limit, offset);
+
+    const [rows] = await db.execute(query, values);
+
+    const parsedRows = rows.map((row) => {
+      if (row.topics_covered && typeof row.topics_covered === "string") {
+        try {
+          row.topics_covered = JSON.parse(row.topics_covered);
+        } catch (e) {
+          row.topics_covered = [];
+        }
+      }
+      return row;
+    });
+
+    return parsedRows;
+  },
+
+  /**
+   * Check if user can access a specific exam based on tier level
+   * Returns { allowed: boolean, requiredTier: number, userTier: number }
+   */
+  canUserAccessExam: async (examId, userTierLevel) => {
+    const query = `SELECT min_tier_level FROM exams WHERE id = ? AND status = 'published'`;
+    const [rows] = await db.execute(query, [examId]);
+
+    if (!rows[0]) {
+      return {
+        allowed: false,
+        requiredTier: null,
+        userTier: userTierLevel,
+        reason: "Exam not found",
+      };
+    }
+
+    const requiredTier = rows[0].min_tier_level || 0;
+    const allowed = userTierLevel >= requiredTier;
+
+    return {
+      allowed,
+      requiredTier,
+      userTier: userTierLevel,
+    };
   },
 };
 

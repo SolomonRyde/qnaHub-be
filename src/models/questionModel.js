@@ -236,6 +236,24 @@ exports.getQuestionsForExam = async (exam_id, limit) => {
 };
 
 /**
+ * Fetch a specific ordered set of questions for an active exam session.
+ * Used when an attempt already has persisted question_ids so reloads return
+ * the same questions. Excludes correct_answer and explanation.
+ */
+exports.getQuestionsByIdsForExam = async (exam_id, questionIds) => {
+  if (!questionIds || questionIds.length === 0) return [];
+
+  const placeholders = questionIds.map(() => "?").join(",");
+  const sql = `SELECT id, question, option_a, option_b, option_c, option_d
+               FROM questions
+               WHERE exam_id = ? AND id IN (${placeholders})`;
+  const [rows] = await db.execute(sql, [exam_id, ...questionIds]);
+
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  return questionIds.map((id) => byId.get(id)).filter(Boolean);
+};
+
+/**
  * Fetch correct answers for all questions belonging to an exam.
  * Used ONLY on the backend during answer evaluation — never sent to the client.
  */

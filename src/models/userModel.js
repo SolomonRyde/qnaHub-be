@@ -1,15 +1,19 @@
 const pool = require("../config/db");
 const bcrypt = require("bcrypt");
 
-exports.findByEmail = (email) =>
-  pool
+exports.findByEmail = (email, connection = null) => {
+  const executor = connection || pool;
+  return executor
     .query("SELECT * FROM users WHERE email = ?", [email])
     .then(([rows]) => rows[0] || null);
+};
 
-exports.findById = (id) =>
-  pool
+exports.findById = (id, connection = null) => {
+  const executor = connection || pool;
+  return executor
     .query("SELECT * FROM users WHERE id = ?", [id])
     .then(([rows]) => rows[0] || null);
+};
 
 exports.create = async ({
   email,
@@ -84,17 +88,20 @@ exports.updateUnverifiedUser = async ({
   return result.affectedRows > 0;
 };
 
-exports.verifyOTP = async (email, otp) => {
-  const user = await exports.findByEmail(email);
+exports.verifyOTP = async (email, otp, connection = null) => {
+  const executor = connection || pool;
+  const user = await exports.findByEmail(email, executor);
   if (!user) return false;
-  if (user.otp !== otp || new Date() > new Date(user.otp_expiry)) return false;
+  if (user.otp !== otp || !user.otp_expiry || new Date() > new Date(user.otp_expiry)) {
+    return false;
+  }
 
-  // Clear OTP and mark as verified
-  await pool.execute(
-    "UPDATE users SET otp = NULL, otp_expiry = NULL, is_verified = 1 WHERE email = ?",
-    [email],
+  // Clear OTP and mark as verified atomically (matching both email and otp)
+  const [result] = await executor.execute(
+    "UPDATE users SET otp = NULL, otp_expiry = NULL, is_verified = 1 WHERE email = ? AND otp = ?",
+    [email, otp],
   );
-  return true;
+  return result.affectedRows > 0;
 };
 exports.saveResetToken = (email, token, expiry) => {
   return pool.execute(
@@ -380,22 +387,24 @@ exports.setPendingEmail = async (id, email) => {
   return result.affectedRows > 0;
 };
 
-exports.getPendingEmail = async (id) => {
-  const [rows] = await pool.query(
+exports.getPendingEmail = async (id, connection = null) => {
+  const executor = connection || pool;
+  const [rows] = await executor.query(
     "SELECT pending_email FROM users WHERE id = ?",
     [id],
   );
   return rows[0]?.pending_email || null;
 };
 
-exports.finalizeEmailChange = async (id) => {
+exports.finalizeEmailChange = async (id, connection = null) => {
+  const executor = connection || pool;
   // Get the pending email first
-  const pendingEmail = await exports.getPendingEmail(id);
+  const pendingEmail = await exports.getPendingEmail(id, executor);
   if (!pendingEmail) return false;
 
-  // Update the main email, clear pending, and mark as verified
-  const [result] = await pool.execute(
-    "UPDATE users SET email = ?, pending_email = NULL, is_verified = 1 WHERE id = ?",
+  // Update the main email, clear pending & OTP to prevent replay, and mark as verified
+  const [result] = await executor.execute(
+    "UPDATE users SET email = ?, pending_email = NULL, otp = NULL, otp_expiry = NULL, is_verified = 1 WHERE id = ?",
     [pendingEmail, id],
   );
 
@@ -409,8 +418,13 @@ exports.updateEmailRequest = async (id, newEmail) => {
   return exports.setPendingEmail(id, newEmail);
 };
 
-exports.findByOTP = async (otp) => {
-  const [rows] = await pool.query("SELECT * FROM users WHERE otp = ?", [otp]);
+exports.findByOTP = async (email, otp, connection = null, options = {}) => {
+  const executor = connection || pool;
+  const lockClause = options.forUpdate ? " FOR UPDATE" : "";
+  const [rows] = await executor.query(
+    `SELECT * FROM users WHERE (email = ? OR pending_email = ?) AND otp = ? LIMIT 1${lockClause}`,
+    [email, email, otp],
+  );
   return rows[0] || null;
 };
 
