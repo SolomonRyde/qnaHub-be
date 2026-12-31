@@ -10,38 +10,38 @@ class AppError extends Error {
 module.exports = (err, req, res, next) => {
   // Default error values
   let statusCode = err.statusCode || 500;
-  let message = err.message || 'Internal server error';
+  let message = err.message || "Internal server error";
   let details = null;
 
   // Log error for debugging
-  console.error('Error:', {
+  console.error("Error:", {
     statusCode,
     message,
-    stack: process.env.NODE_ENV === 'development' ? err.stack : undefined,
+    stack: process.env.NODE_ENV === "development" ? err.stack : undefined,
     timestamp: new Date().toISOString(),
     path: req.path,
-    method: req.method
+    method: req.method,
   });
 
   // Handle specific error types
-  if (err.code === 'ER_DUP_ENTRY') {
+  if (err.code === "ER_DUP_ENTRY") {
     statusCode = 409;
-    message = 'Resource already exists';
-  } else if (err.code === 'ER_NO_REFERENCED_ROW') {
+    message = "Resource already exists";
+  } else if (err.code === "ER_NO_REFERENCED_ROW") {
     statusCode = 400;
-    message = 'Invalid reference';
-  } else if (err.code === 'ER_ACCESS_DENIED_ERROR') {
+    message = "Invalid reference";
+  } else if (err.code === "ER_ACCESS_DENIED_ERROR") {
     statusCode = 401;
-    message = 'Database authentication failed';
-  } else if (err.name === 'JsonWebTokenError') {
+    message = "Database authentication failed";
+  } else if (err.name === "JsonWebTokenError") {
     statusCode = 403;
-    message = 'Invalid token';
-  } else if (err.name === 'TokenExpiredError') {
+    message = "Invalid token";
+  } else if (err.name === "TokenExpiredError") {
     statusCode = 401;
-    message = 'Token expired';
-  } else if (err.name === 'ValidationError') {
+    message = "Token expired";
+  } else if (err.name === "ValidationError") {
     statusCode = 400;
-    message = 'Validation failed';
+    message = "Validation failed";
     details = err.details;
   }
 
@@ -49,8 +49,11 @@ module.exports = (err, req, res, next) => {
   res.status(statusCode).json({
     success: false,
     error: message,
-    ...(process.env.NODE_ENV === 'development' && { details, stack: err.stack }),
-    timestamp: new Date().toISOString()
+    ...(process.env.NODE_ENV === "development" && {
+      details,
+      stack: err.stack,
+    }),
+    timestamp: new Date().toISOString(),
   });
 };
 

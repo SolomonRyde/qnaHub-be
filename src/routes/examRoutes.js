@@ -19,6 +19,7 @@ const {
   getAnalytics,
 } = require("../controllers/examController.js");
 const {
+  checkExamEligibility,
   startExam,
   getExamQuestions,
   submitExam,
@@ -47,6 +48,7 @@ router.get("/subcategories", getSubcategories);
 router.get("/result/:attemptId", authenticateToken, getResult);
 router.post("/submit", authenticateToken, submitExam);
 router.get("/slug/:slug", getExamBySlug);
+router.get("/:id/eligibility", authenticateToken, checkExamEligibility);
 router.post("/:id/start", authenticateToken, startExam);
 router.get("/:id/questions", authenticateToken, getExamQuestions);
 router.get("/my-attempts", authenticateToken, getMyAttempts);

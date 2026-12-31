@@ -1,5 +1,6 @@
 const { catchAsync, throwError } = require('../utils/errorHandler');
 const User = require('../models/userModel');
+const subscriptionService = require('../services/subscriptionService');
 const { validateDeletion, validateRestore } = require('../utils/adminHelper');
 
 exports.getDashboardStats = catchAsync(async (req, res) => {
@@ -168,6 +169,16 @@ validateRestore(req.user, [targetUser]);
     throwError('User not found or already active', 404);
   }
 
+  // F-25: Self-heal missing Free subscription on restore (skips unverified/halted/unexpired refunded)
+  try {
+    await subscriptionService.ensureFreeSubscription(targetUser.id, null, {
+      note: 'Auto-provisioned Free subscription on user restore',
+      skipIfBlocked: true,
+    });
+  } catch (subErr) {
+    console.error(`Restore user ensureFreeSubscription error for user #${targetUser.id}:`, subErr);
+  }
+
   res.json({
     success: true,
     message: 'User restored successfully'
@@ -189,6 +200,18 @@ const users = await User.getUsersByIds(userIds);
 validateRestore(req.user, users);
 
   const result = await User.bulkRestoreUsers(userIds);
+
+  // F-25: Self-heal missing Free subscription for restored verified users
+  for (const restoredUser of users) {
+    try {
+      await subscriptionService.ensureFreeSubscription(restoredUser.id, null, {
+        note: 'Auto-provisioned Free subscription on bulk user restore',
+        skipIfBlocked: true,
+      });
+    } catch (subErr) {
+      console.error(`Bulk restore ensureFreeSubscription error for user #${restoredUser.id}:`, subErr);
+    }
+  }
 
   res.json({
     success: true,

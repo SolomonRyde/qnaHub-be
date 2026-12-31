@@ -13,6 +13,17 @@ const {
   getSingleUser,
   updateUserRole,
 } = require("../controllers/adminController");
+const {
+  createRefund,
+  listRefunds,
+} = require("../controllers/refundController");
+const { listPayments } = require("../controllers/paymentAdminController");
+const { listSubscriptions } = require("../controllers/subscriptionAdminController");
+const { listOrders } = require("../controllers/orderAdminController");
+const {
+  listWebhookEvents,
+  getWebhookEventById,
+} = require("../controllers/webhookEventAdminController");
 
 router.get(
   "/dashboard-stats",
@@ -69,5 +80,22 @@ router.patch(
   authorizeAdmin,
   updateUserRole,
 );
+
+// Phase 5: Refund management routes
+router.post("/refunds", authenticateToken, authorizeAdmin, createRefund);
+router.get("/refunds", authenticateToken, authorizeAdmin, listRefunds);
+
+// Phase 5: Payment management routes
+router.get("/payments", authenticateToken, authorizeAdmin, listPayments);
+
+// Phase 5: Subscription management routes
+router.get("/subscriptions", authenticateToken, authorizeAdmin, listSubscriptions);
+
+// Phase 5: Order management routes
+router.get("/orders", authenticateToken, authorizeAdmin, listOrders);
+
+// Webhook events viewer routes
+router.get("/webhook-events", authenticateToken, authorizeAdmin, listWebhookEvents);
+router.get("/webhook-events/:id", authenticateToken, authorizeAdmin, getWebhookEventById);
 
 module.exports = router;

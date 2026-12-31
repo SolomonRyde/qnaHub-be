@@ -14,6 +14,8 @@ const importRoutes = require("./routes/importRoutes");
 const stagingRoutes = require("./routes/stagingRoutes");
 
 const examRoutes = require("./routes/examRoutes");
+const paymentRoutes = require("./routes/paymentRoutes");
+const subscriptionRoutes = require("./routes/subscriptionRoutes");
 
 const errorHandler = require("./middleware/errorHandler");
 const authRoutes = require("./routes/authRoutes");
@@ -25,7 +27,18 @@ const requestLogger = require("./middleware/requestLogger");
 const app = express();
 
 app.set("trust proxy", 1);
-// built‑in middleware
+
+// Raw body capture for webhook signature verification
+app.use(
+  "/api/v1/payments/webhook",
+  express.json({
+    verify: (req, res, buf) => {
+      req.rawBody = buf.toString("utf8");
+    },
+  }),
+);
+
+// built-in middleware for other routes
 app.use(express.json());
 app.use(cookieParser());
 
@@ -80,6 +93,8 @@ app.use("/api/v1/questions", questionRoutes);
 app.use("/api/v1/question-imports", importRoutes);
 app.use("/api/v1/staging-questions", stagingRoutes);
 app.use("/api/v1/exam", examRoutes);
+app.use("/api/v1/payments", paymentRoutes);
+app.use("/api/v1/subscriptions", subscriptionRoutes);
 
 app.use("/api/v1", industryRoutes);
 

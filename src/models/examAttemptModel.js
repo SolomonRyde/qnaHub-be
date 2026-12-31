@@ -59,17 +59,69 @@ const examAttemptModel = {
    * Create a new exam attempt record.
    * Returns the new attempt's insertId.
    */
-  createAttempt: async ({ user_id, exam_id, total_marks }) => {
-    const sql = `INSERT INTO exam_attempts (user_id, exam_id, total_marks, start_time, status) VALUES (?, ?, ?, NOW(), 'in_progress')`;
-    const [result] = await db.execute(sql, [user_id, exam_id, total_marks]);
+  createAttempt: async (
+    { user_id, exam_id, total_marks, subscription_id },
+    connection = null,
+  ) => {
+    const executor = connection || db;
+    const sql = `INSERT INTO exam_attempts (user_id, exam_id, total_marks, subscription_id, start_time, status) VALUES (?, ?, ?, ?, NOW(), 'in_progress')`;
+    const [result] = await executor.execute(sql, [
+      user_id,
+      exam_id,
+      total_marks,
+      subscription_id || null,
+    ]);
     return result.insertId;
+  },
+
+  /**
+   * Check whether a user currently owns an active in_progress attempt for an exam (F-13).
+   */
+  hasActiveAttempt: async (userId, examId, connection = null) => {
+    const executor = connection || db;
+    const [rows] = await executor.execute(
+      `SELECT id FROM exam_attempts
+       WHERE user_id = ? AND exam_id = ? AND status = 'in_progress'
+       LIMIT 1`,
+      [userId, examId],
+    );
+    return rows.length > 0;
+  },
+
+  /**
+   * Fetch the user's most recent active in_progress attempt for an exam.
+   */
+  getActiveAttempt: async (userId, examId, connection = null) => {
+    const executor = connection || db;
+    const [rows] = await executor.execute(
+      `SELECT id, user_id, exam_id, question_ids, status
+       FROM exam_attempts
+       WHERE user_id = ? AND exam_id = ? AND status = 'in_progress'
+       ORDER BY id DESC
+       LIMIT 1`,
+      [userId, examId],
+    );
+    return rows[0] || null;
+  },
+
+  /**
+   * Persist the ordered list of question IDs served for an attempt.
+   */
+  saveAttemptQuestionIds: async (attemptId, questionIds, connection = null) => {
+    const executor = connection || db;
+    const sql = `UPDATE exam_attempts SET question_ids = ? WHERE id = ?`;
+    const [result] = await executor.execute(sql, [
+      JSON.stringify(questionIds),
+      attemptId,
+    ]);
+    return result.affectedRows > 0;
   },
 
   /**
    * Fetch a single attempt by ID.
    */
   getAttemptById: async (attempt_id) => {
-    const sql = `SELECT ea.id, ea.user_id, ea.exam_id, ea.total_marks, ea.score, ea.percentage, ea.correct_count, ea.wrong_count, ea.unanswered_count, ea.status, ea.passed, ea.start_time, ea.end_time, ea.created_at FROM exam_attempts ea WHERE ea.id = ?`;
+    const sql = `SELECT ea.id, ea.user_id, ea.exam_id, ea.total_marks, ea.score, ea.percentage, ea.correct_count, ea.wrong_count, ea.unanswered_count, ea.status, ea.passed, ea.start_time, ea.end_time, ea.created_at, ea.question_ids FROM exam_attempts ea WHERE ea.id = ?`;
     const [rows] = await db.execute(sql, [attempt_id]);
     return rows[0] || null;
   },

@@ -55,7 +55,61 @@ const otpResendLimiter = rateLimit({
   // skipFailedRequests: false, // Count failed requests too
 });
 
+/**
+ * Order Creation Rate Limiter (F-40)
+ *
+ * Limits purchase and upgrade order creation to prevent order spam.
+ * 20 requests per 15 minutes per IP address.
+ */
+const orderCreationLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 20,
+  message: {
+    success: false,
+    message: "Too many order requests. Please try again shortly.",
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+/**
+ * Coupon Validation Rate Limiter (F-40)
+ *
+ * Prevents coupon code brute-forcing / enumeration.
+ * 30 requests per 15 minutes per IP address.
+ */
+const couponValidationLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 30,
+  message: {
+    success: false,
+    message: "Too many coupon validation attempts. Please try again shortly.",
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+/**
+ * Payment Verification Rate Limiter (F-40)
+ *
+ * Limits verification callbacks to prevent abuse.
+ * 30 requests per 15 minutes per IP address.
+ */
+const paymentVerifyLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 30,
+  message: {
+    success: false,
+    message: "Too many payment verification attempts. Please try again shortly.",
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
 module.exports = {
   signupLimiter,
   otpResendLimiter,
+  orderCreationLimiter,
+  couponValidationLimiter,
+  paymentVerifyLimiter,
 };

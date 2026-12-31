@@ -1,6 +1,8 @@
 const jwt = require("jsonwebtoken");
 const Joi = require("joi");
+const db = require("../config/db");
 const User = require("../models/userModel");
+const subscriptionService = require("../services/subscriptionService");
 const { sendOTP, sendResetLink } = require("../utils/mailer");
 const { catchAsync, throwError } = require("../utils/errorHandler");
 const crypto = require("crypto");
@@ -177,35 +179,61 @@ exports.verifyOTP = catchAsync(async (req, res, next) => {
     });
   }
 
-  // ✅ FIX: Use Model method instead of pool.query
-  const user = await User.findByOTP(otp);
+  // F-25: Filter by BOTH email/pending_email AND otp, and wrap initial signup
+  // verification + Free subscription provisioning inside ONE DB transaction.
+  const connection = await db.getConnection();
+  let user;
+  let updatedUser;
 
-  if (!user) throwError("Invalid or expired OTP", 400);
+  try {
+    await connection.beginTransaction();
 
-  // Check expiry
-  if (new Date() > new Date(user.otp_expiry))
-    throwError("Invalid or expired OTP", 400);
+    user = await User.findByOTP(email, otp, connection, { forUpdate: true });
 
-  // Check if the OTP matches the input (redundant but safe)
-  if (user.otp !== otp) throwError("Invalid OTP", 400);
+    if (!user) throwError("Invalid or expired OTP", 400);
 
-  // ✅ CHECK IF THIS IS AN EMAIL CHANGE VERIFICATION
-  // If the user has a pending_email, and the OTP was sent to that pending email
-  if (user.pending_email && user.pending_email === email) {
-    await User.finalizeEmailChange(user.id);
-  } else {
-    // Standard signup/verification flow
-    // Note: Your existing User.verifyOTP expects email, but we already found user by OTP.
-    // We can just manually update here or call the model method.
-    // Let's call the model method to keep logic consistent.
-    await User.verifyOTP(user.email, otp);
+    // Check expiry
+    if (!user.otp_expiry || new Date() > new Date(user.otp_expiry)) {
+      throwError("Invalid or expired OTP", 400);
+    }
+
+    // Check if the OTP matches the input (redundant but safe)
+    if (user.otp !== otp) throwError("Invalid OTP", 400);
+
+    const isEmailChange = Boolean(
+      user.pending_email &&
+        user.pending_email.toLowerCase() === email.toLowerCase(),
+    );
+
+    if (isEmailChange) {
+      // Email-change verification: do NOT re-provision Free subscription
+      const finalized = await User.finalizeEmailChange(user.id, connection);
+      if (!finalized) {
+        throwError("Failed to finalize email change", 500);
+      }
+    } else {
+      // Initial signup verification: verify user + ensure Free subscription atomically
+      const verified = await User.verifyOTP(user.email, otp, connection);
+      if (!verified) {
+        throwError("Invalid or expired OTP", 400);
+      }
+
+      await subscriptionService.ensureFreeSubscription(user.id, connection, {
+        note: "Auto-provisioned Free subscription on signup verification",
+      });
+    }
+
+    updatedUser = await User.findById(user.id, connection);
+    await connection.commit();
+  } catch (err) {
+    await connection.rollback();
+    throw err;
+  } finally {
+    connection.release();
   }
 
-  // Reset rate limit counters after successful verification
+  // Reset rate limit counters after successful verification commit
   await OTPRateLimitService.reset(user.email);
-
-  // Refresh user data after update
-  const updatedUser = await User.findById(user.id);
 
   const token = generateToken(updatedUser);
   setAuthCookie(res, token);
@@ -219,8 +247,10 @@ exports.verifyOTP = catchAsync(async (req, res, next) => {
       email: updatedUser.email,
       name: updatedUser.name,
       phone_number: updatedUser.phone_number,
+      country_code: updatedUser.country_code,
       role: updatedUser.role,
       is_verified: updatedUser.is_verified,
+      created_at: updatedUser.created_at,
       referral_source: updatedUser.referral_source,
       referral_name: updatedUser.referral_name,
     },
@@ -253,6 +283,16 @@ exports.login = catchAsync(async (req, res, next) => {
 
   await User.updateLastLogin(user.id);
 
+  // F-25: Self-heal missing Free subscription on login (skips halted/unexpired refunded)
+  try {
+    await subscriptionService.ensureFreeSubscription(user.id, null, {
+      note: "Auto-provisioned Free fallback on login",
+      skipIfBlocked: true,
+    });
+  } catch (subErr) {
+    console.error("Login ensureFreeSubscription error:", subErr);
+  }
+
   // ✅ ALWAYS generate new token
   const token = generateToken(user);
   setAuthCookie(res, token);
@@ -266,7 +306,10 @@ exports.login = catchAsync(async (req, res, next) => {
       email: user.email,
       name: user.name,
       phone_number: user.phone_number,
+      country_code: user.country_code,
       role: user.role,
+      is_verified: user.is_verified,
+      created_at: user.created_at,
       referral_source: user.referral_source,
       referral_name: user.referral_name,
     },

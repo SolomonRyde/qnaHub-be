@@ -79,6 +79,17 @@ const examValidation = {
       .valid("draft", "published", "archived")
       .default("draft"),
 
+    min_tier_level: Joi.number()
+      .integer()
+      .valid(0, 1, 2)
+      .default(0)
+      .messages({
+        "number.base": "Minimum tier level must be a valid number",
+        "number.integer": "Minimum tier level must be an integer",
+        "any.only":
+          "Minimum tier level must be 0 (Free), 1 (Smart Prep), or 2 (Ultimate)",
+      }),
+
     // ✅ NEW - Accepts boolean OR common string representations
     is_featured: Joi.alternatives()
       .try(
@@ -129,6 +140,16 @@ const examValidation = {
         return value || [];
       }),
     status: Joi.string().valid("draft", "published", "archived").optional(),
+    min_tier_level: Joi.number()
+      .integer()
+      .valid(0, 1, 2)
+      .optional()
+      .messages({
+        "number.base": "Minimum tier level must be a valid number",
+        "number.integer": "Minimum tier level must be an integer",
+        "any.only":
+          "Minimum tier level must be 0 (Free), 1 (Smart Prep), or 2 (Ultimate)",
+      }),
     is_featured: Joi.alternatives()
       .try(
         Joi.boolean(),
